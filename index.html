@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pacefold · Reading planner</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eeeaf7;color:#182f32;font:17px/1.5 system-ui}main{max-width:860px;margin:auto;padding:6vh 5%}header{display:flex;justify-content:space-between;border-bottom:1px solid;padding-bottom:14px;font:bold 13px monospace;letter-spacing:2px}h1{font:normal clamp(42px,8vw,76px)/1 Georgia;letter-spacing:-2px;margin:44px 0 14px}p{margin:8px 0 26px}section,article{padding:24px;background:white;border-radius:18px;margin:16px 0}label,small{font-size:14px;font-weight:600}input,button{font:inherit;border:1px solid #bbc7c6;border-radius:9px;padding:11px;background:white;color:inherit;max-width:100%}button{background:#553f88;color:white;cursor:pointer;border:0;padding:12px 19px}button:hover{background:#236b64}button:disabled{opacity:.5}div{display:flex;gap:14px;align-items:center;flex-wrap:wrap}output{display:block}footer{font:13px monospace;margin-top:36px}strong{font-size:22px}
+label{flex:1;min-width:130px}input{display:block;width:100%;margin-top:6px}li{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #dedbe6;padding:13px 0}ol{padding:0;margin:0}#summary{font:28px Georgia;margin:22px 0}progress{width:100%;accent-color:#553f88}
+</style>
+<main>
+<header>PACEFOLD <span>02 / READING</span></header>
+<h1>One chapter closer.</h1>
+<p>Turn a book into a daily reading plan. Set your deadline and see where to stop each day.</p>
+<section>
+<form id="book">
+<div>
+<label>Total pages<input id="pages" type="number" required min="1" max="99999" value="320"></label>
+<label>Pages finished<input id="done" type="number" required min="0" value="64"></label>
+<label>Finish by<input id="end" type="date" required></label>
+</div>
+<p><label><input style="display:inline;width:auto" id="week" type="checkbox"> Keep weekends free</label></p>
+<button>Plan my reading</button>
+</form>
+</section>
+<article aria-live="polite">
+<progress id="bar" aria-label="Pages finished"></progress>
+<output id="summary"></output>
+<ol id="list"></ol>
+</article>
+<footer>PACEFOLD / Includes today and the deadline · Plans stay in this tab</footer>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const day=86400000;
+function today(){
+  const now=new Date();
+  return Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
+}
+function plan(total,done,start,end,weekdays){
+  if(done>total) throw Error('Pages finished cannot exceed the book length.');
+  if(done===total) return [];
+  if(end<start || end-start>365*day) throw Error('Choose a date within the next 365 days, including today.');
+  const dates=[];
+  for(let t=start;t<=end;t+=day){
+    const weekday=new Date(t).getUTCDay();
+    if(!weekdays || (weekday>0 && weekday<6)) dates.push(t);
+  }
+  if(!dates.length) throw Error('No reading days available. Include weekends or extend the deadline.');
+  const remaining=total-done, count=Math.min(remaining,dates.length);
+  return dates.slice(0,count).map((date,i)=>({
+    date, first:done+Math.floor(i*remaining/count)+1,
+    last:done+Math.floor((i+1)*remaining/count)
+  }));
+}
+const iso=t=>new Date(t).toISOString().slice(0,10);
+el('end').min=iso(today());
+el('end').max=iso(today()+365*day);
+el('end').value=iso(today()+6*day);
+function render(){
+  const total=+el('pages').value, done=+el('done').value;
+  el('list').replaceChildren();
+  el('bar').hidden=true;
+  try{
+    const rows=plan(total,done,today(),el('end').valueAsNumber,el('week').checked);
+    Object.assign(el('bar'),{max:total,value:done,hidden:false});
+    el('summary').textContent=rows.length?(total-done)+' pages over '+rows.length+(rows.length===1?' day':' days'):'Book complete!';
+    for(const {date,first,last} of rows){
+      const row=document.createElement('li');
+      const label=new Date(date).toLocaleDateString('en',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
+      row.textContent=label;
+      const range=document.createElement('b');
+      range.textContent=first===last?'Page '+first:'Pages '+first+'–'+last;
+      row.append(range);
+      el('list').append(row);
+    }
+  }catch(error){el('summary').textContent=error.message}
+}
+el('book').oninput=()=>{el('list').replaceChildren();el('summary').textContent='Update your plan to see the new schedule.';el('bar').hidden=true};
+el('book').onsubmit=e=>{e.preventDefault();render()};
+render();
+</script>
+</html>
